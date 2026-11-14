@@ -37,17 +37,16 @@ struct ObserverPtrData {
 	Pool<Detail::ObserverPtrBlock> block_pool{128, true};
 };
 
-void Detail::DeallocateObserverPtrBlockIfEmpty(CoreInstance& in_core_instance, ObserverPtrBlock* block)
+void Detail::DeallocateObserverPtrBlockIfEmpty(ObserverPtrBlock* block)
 {
 	RMLUI_ASSERT(block->num_observers >= 0);
 	if (block->num_observers == 0 && block->pointed_to_object == nullptr)
 	{
-		in_core_instance.observer_ptr_data->block_pool.DestroyAndDeallocate(block);
-		if (in_core_instance.observer_ptr_data->is_shutdown && in_core_instance.observer_ptr_data->block_pool.GetNumAllocatedObjects() == 0)
-		{
-			delete in_core_instance.observer_ptr_data;
-			in_core_instance.observer_ptr_data = nullptr;
-		}
+		// a pool that is shut down belongs to no core instance any more, see ShutdownObserverPtrPool()
+		ObserverPtrData* data = block->pool;
+		data->block_pool.DestroyAndDeallocate(block);
+		if (data->is_shutdown && data->block_pool.GetNumAllocatedObjects() == 0)
+			delete data;
 	}
 }
 
@@ -60,10 +59,17 @@ void Detail::InitializeObserverPtrPool(CoreInstance& in_core_instance)
 
 void Detail::ShutdownObserverPtrPool(CoreInstance& in_core_instance)
 {
-	if (in_core_instance.observer_ptr_data->block_pool.GetNumAllocatedObjects() == 0)
+	// The core instance lets go of its pool here, it may be destroyed right after shutdown. Initialising it again
+	// creates a new one.
+	ObserverPtrData* data = in_core_instance.observer_ptr_data;
+	in_core_instance.observer_ptr_data = nullptr;
+
+	if (!data)
+		return;
+
+	if (data->block_pool.GetNumAllocatedObjects() == 0)
 	{
-		delete in_core_instance.observer_ptr_data;
-		in_core_instance.observer_ptr_data = nullptr;
+		delete data;
 	}
 	else
 	{
@@ -72,14 +78,14 @@ void Detail::ShutdownObserverPtrPool(CoreInstance& in_core_instance)
 		// collect itself when all references to it are gone. It is somewhat unreasonable to expect that no observer
 		// pointers remain, particularly because that means no objects derived from Rml::EventListener can be alive in
 		// user space, which can be a hassle to ensure and is otherwise pretty innocent.
-		in_core_instance.observer_ptr_data->is_shutdown = true;
+		data->is_shutdown = true;
 	}
 }
 
 Detail::ObserverPtrBlock* Detail::AllocateObserverPtrBlock(CoreInstance& in_core_instance)
 {
 	auto* result = in_core_instance.observer_ptr_data->block_pool.AllocateAndConstruct();
-	result->core_instance = &in_core_instance;
+	result->pool = in_core_instance.observer_ptr_data;
 	return result;
 }
 

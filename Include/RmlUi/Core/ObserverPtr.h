@@ -36,6 +36,7 @@
 namespace Rml
 {
 	class CoreInstance;
+	struct ObserverPtrData;
 }
 
 namespace Rml {
@@ -44,10 +45,12 @@ namespace Detail {
 	struct RMLUICORE_API ObserverPtrBlock {
 		int num_observers;
 		void* pointed_to_object;
-		CoreInstance* core_instance = nullptr;
+		// The pool of the core instance that allocated the block. Not the core instance itself: the pool outlives it
+		// while blocks are left, and an object or observer pointer may well be destroyed after the core instance.
+		ObserverPtrData* pool = nullptr;
 	};
 	RMLUICORE_API ObserverPtrBlock* AllocateObserverPtrBlock(CoreInstance& in_core_instance);
-	RMLUICORE_API void DeallocateObserverPtrBlockIfEmpty(CoreInstance& in_core_instance, ObserverPtrBlock* block);
+	RMLUICORE_API void DeallocateObserverPtrBlockIfEmpty(ObserverPtrBlock* block);
 	void InitializeObserverPtrPool(CoreInstance& in_core_instance);
 	void ShutdownObserverPtrPool(CoreInstance& in_core_instance);
 } // namespace Detail
@@ -127,7 +130,7 @@ public:
 		if (block)
 		{
 			block->num_observers -= 1;
-			Detail::DeallocateObserverPtrBlockIfEmpty(*block->core_instance, block);
+			Detail::DeallocateObserverPtrBlockIfEmpty(block);
 			block = nullptr;
 		}
 	}
@@ -161,7 +164,7 @@ protected:
 		if (block)
 		{
 			block->pointed_to_object = nullptr;
-			Detail::DeallocateObserverPtrBlockIfEmpty(*block->core_instance, block);
+			Detail::DeallocateObserverPtrBlockIfEmpty(block);
 			block = nullptr;
 		}
 	}
