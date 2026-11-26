@@ -393,13 +393,18 @@ void FlexFormattingContext::Format(Vector2f& flex_resulting_content_size, Vector
 	{
 		float cursor = 0;
 
+		// The cursor adds up the items and gaps one by one, while the available size is a single product of the dp
+		// ratio, so a line the items fill exactly can come out a rounding error too long and break before its last
+		// item, at some dp ratios only. Allow a fraction of a pixel, as browsers do with their 1/64 px layout units.
+		constexpr float wrap_tolerance = 1.f / 64.f;
+
 		Vector<FlexItem> line_items;
 
 		for (FlexItem& item : items)
 		{
 			cursor += item.hypothetical_main_size;
 
-			if (!line_items.empty() && cursor > main_wrap_size)
+			if (!line_items.empty() && cursor > main_wrap_size + wrap_tolerance)
 			{
 				// Break into new line.
 				container.lines.emplace_back(std::move(line_items));
