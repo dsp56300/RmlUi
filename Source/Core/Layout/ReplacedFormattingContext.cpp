@@ -58,8 +58,15 @@ UniquePtr<LayoutBox> ReplacedFormattingContext::Format(ContainerBox* parent_cont
 	// own rendering, this could cause conflicting or strange layout results, and is done at the user's own risk.
 	if (element->HasChildNodes())
 	{
+		// Formatting the children sets the element's scrollable overflow to theirs. Keep what the element set itself,
+		// such as the text of a text input with a placeholder child: without it, a text longer than the input lost its
+		// scroll position and was no longer clipped until the input formatted itself again.
+		const Vector2f own_overflow = {element->GetScrollWidth(), element->GetScrollHeight()};
+
 		RootBox root(element->GetCoreInstance(), box);
 		BlockFormattingContext::Format(&root, element, &box);
+
+		element->SetScrollableOverflowRectangle(Math::Max(own_overflow, Vector2f{element->GetScrollWidth(), element->GetScrollHeight()}), false);
 	}
 
 	return replaced_box;
